@@ -1,0 +1,15 @@
+[Unit]
+Description=Phagos antivirus (real-time protection)
+Documentation=https://github.com/Absurd28/Phagos_Antivirus
+After=local-fs.target
+
+[Service]
+Type=simple
+ExecStart=/opt/phagos/phagos service
+Restart=on-failure
+RestartSec=3
+Nice=-5
+LimitNOFILE=524288
+
+[Install]
+WantedBy=multi-user.target

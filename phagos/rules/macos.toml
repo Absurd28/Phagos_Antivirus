@@ -1,0 +1,34 @@
+# Phagos signature rules for macOS threats (in-house): password-stealing scripts, launch items that
+# download code, and the steps used to slip past Gatekeeper.
+
+[[rule]]
+name = "Mac.Stealer.PasswordPrompt"
+severity = "malicious"
+description = "asks for your Mac password in a fake dialog, checks it, and goes after saved passwords or wallets (a password stealer)"
+regex = ['display\s+dialog[^\n]{0,400}with\s+hidden\s+answer',
+         'dscl\s+(?:/Local/Default|\.)\s+-authonly',
+         '(?:login\.keychain|Keychains/|Cookies\.binarycookies|Application Support/(?:Google/Chrome|BraveSoftware|Firefox)|wallet)']
+condition = "all"
+
+[[rule]]
+name = "Mac.Persistence.LaunchItemDownloader"
+severity = "suspicious"
+description = "a launch item (starts at login or boot) that downloads and runs code, or runs a program from a temporary folder"
+regex = ['<string>[^<]{0,300}(?:curl|wget)\s[^<]{0,300}\|\s*(?:ba|z)?sh\b',
+         '<string>\s*(?:/private)?/(?:tmp|var/tmp|Users/Shared)/[^<]+</string>']
+paths = ["*/launchagents/*", "*/launchdaemons/*"]
+
+[[rule]]
+name = "Mac.Gatekeeper.Bypass"
+severity = "suspicious"
+description = "downloads a program and removes the mark macOS uses to check downloaded apps"
+regex = ['(?:curl|wget)\s', 'xattr\s+-[a-z]*[dc][a-z]*\s+(?:-r\s+)?com\.apple\.quarantine', '(?:chmod\s+\+x|open\s+-a|\./)']
+condition = "all"
+magic = "text"
+
+[[rule]]
+name = "MachO.Packed.UPX"
+severity = "suspicious"
+description = "a macOS program compressed with UPX, which malware often uses to hide its code"
+text = ['UPX!']
+magic = "macho"

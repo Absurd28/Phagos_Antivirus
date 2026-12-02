@@ -1,0 +1,39 @@
+[project]
+name = "phagos"
+dynamic = ["version"]
+description = "Phagos: an antivirus designed like an immune system, for Windows, macOS and Linux"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+authors = [{ name = "Aryan Mitra" }]
+dependencies = [
+  "psutil>=7.2",
+  "watchdog>=7.1",
+  "pywin32>=312; sys_platform == 'win32'",
+]
+
+[project.urls]
+Homepage = "https://airux-os.pages.dev/software/phagos/"
+Source = "https://github.com/Absurd28/Phagos_Antivirus"
+
+[project.scripts]
+phagos = "phagos.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "phagos.__version__" }
+
+[tool.setuptools.package-data]
+phagos = ["rules/*", "ui/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-p no:cacheprovider"
+
+[tool.ruff]
+line-length = 132
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B"]
+# E702: a few header parsers keep related fields on one line; B008/B006: deliberate defaults
+ignore = ["E702", "B008", "B006", "B904", "B023", "B905"]

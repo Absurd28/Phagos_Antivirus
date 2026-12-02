@@ -1,0 +1,7 @@
+#!/bin/sh
+# An update: stop the running daemon and agents first.
+launchctl bootout system/io.github.absurd28.phagos 2>/dev/null || true
+for uid in $(dscl . -list /Users UniqueID | awk '$2 >= 500 {print $2}'); do
+  launchctl bootout "gui/$uid/io.github.absurd28.phagos.agent" 2>/dev/null || true
+done
+exit 0

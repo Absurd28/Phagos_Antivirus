@@ -1,0 +1,12 @@
+#!/bin/sh
+# Start the daemon now and at every boot, and the agent for whoever is signed in.
+D=/Library/LaunchDaemons/io.github.absurd28.phagos.plist
+A=/Library/LaunchAgents/io.github.absurd28.phagos.agent.plist
+chown root:wheel "$D" "$A"
+chmod 644 "$D" "$A"
+launchctl bootstrap system "$D" 2>/dev/null || launchctl load -w "$D"
+uid=$(stat -f %u /dev/console 2>/dev/null || echo 0)
+if [ "$uid" -gt 0 ] 2>/dev/null; then
+  launchctl bootstrap "gui/$uid" "$A" 2>/dev/null || true
+fi
+exit 0

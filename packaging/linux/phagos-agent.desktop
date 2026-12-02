@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Phagos agent
+Comment=Phagos notifications and the Phagos Security window
+Exec=/opt/phagos/phagos agent
+Icon=phagos
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

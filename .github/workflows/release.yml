@@ -1,0 +1,194 @@
+# Builds Phagos for Windows, macOS (Apple Silicon and Intel) and Linux (.deb and AppImage).
+# Each package is installed on its own runner, the harmless Phagos test file must be quarantined by
+# the installed service, and the package is removed again. On a v* tag, the files and SHA256SUMS go
+# to a DRAFT GitHub release, which a person publishes. "Run workflow" builds and checks without releasing.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: v
+        run: |
+          v=$(python3 -c 'import re; print(re.search(r"__version__ = \"(.+)\"", open("phagos/__init__.py").read())[1])')
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "v$v" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} does not match phagos.__version__ $v"; exit 1
+          fi
+
+  windows:
+    needs: [test, version]
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      VER: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      - name: Build (PyInstaller)
+        run: pyinstaller --noconfirm --clean --distpath dist --workpath build packaging/phagos.spec
+      - name: Installer (Inno Setup)
+        run: |
+          choco install innosetup --version=6.7.1 -y --no-progress
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$env:VER" packaging\windows\phagos.iss
+          Get-ChildItem dist\*.exe | Format-Table Name, Length
+      - name: Install it
+        run: |
+          $setup = "dist\Phagos-$env:VER-windows-x64-setup.exe"
+          Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/LOG=install.log' -Wait
+          Get-Service Phagos | Format-List Name, Status, StartType
+      - name: Smoke test (the installed service quarantines the test file)
+        run: python packaging/smoke_test.py --cli "$env:ProgramFiles\Phagos\phagos.exe" --drop "$env:USERPROFILE\Downloads" --expect-engine watcher
+      - name: Service log
+        if: always()
+        run: |
+          Get-Content install.log -Tail 40 -ErrorAction SilentlyContinue
+          Get-Content "$env:ProgramData\Phagos\phagos.log" -ErrorAction SilentlyContinue
+      - name: Uninstall it
+        run: |
+          Start-Process "$env:ProgramFiles\Phagos\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait
+          Start-Sleep 5
+          if (Get-Service Phagos -ErrorAction SilentlyContinue) { throw "the Phagos service is still installed" }
+          if (Test-Path "$env:ProgramFiles\Phagos\phagos.exe") { throw "Phagos's files are still there" }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: dist/Phagos-*-windows-x64-setup.exe
+          if-no-files-found: error
+
+  macos:
+    needs: [test, version]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    env:
+      VER: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      - name: Build (PyInstaller)
+        run: |
+          pyinstaller --noconfirm --clean --distpath dist --workpath build packaging/phagos.spec
+          lipo -archs dist/Phagos.app/Contents/MacOS/phagos | tee /dev/stderr | grep -qw "${{ matrix.arch }}"
+      - name: Package (.pkg)
+        run: packaging/macos/build_pkg.sh "$VER" "${{ matrix.arch }}"
+      - name: Install it
+        run: |
+          sudo installer -pkg "dist/Phagos-$VER-macos-${{ matrix.arch }}.pkg" -target /
+          sudo launchctl print system/io.github.absurd28.phagos | head -20
+      - name: Smoke test (the installed daemon quarantines the test file)
+        # /Users/Shared: the daemon has no Full Disk Access on a runner (only a person can grant it),
+        # so it cannot read Desktop, Documents or Downloads here
+        run: python packaging/smoke_test.py --cli /Applications/Phagos.app/Contents/MacOS/phagos --drop /Users/Shared/phagos-smoke --expect-engine watcher
+      - name: Daemon log
+        if: always()
+        run: |
+          sudo cat /Library/Logs/Phagos.log 2>/dev/null | tail -40 || true
+          sudo cat "/Library/Application Support/Phagos/phagos.log" 2>/dev/null | tail -40 || true
+      - name: Uninstall it
+        run: |
+          sudo /Applications/Phagos.app/Contents/Resources/uninstall.sh
+          if sudo launchctl print system/io.github.absurd28.phagos >/dev/null 2>&1; then echo "still loaded"; exit 1; fi
+          test ! -e /Applications/Phagos.app
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-${{ matrix.arch }}
+          path: dist/Phagos-*-macos-*.pkg
+          if-no-files-found: error
+
+  linux:
+    needs: [test, version]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      VER: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build (PyInstaller, in Debian 12 so it runs on glibc 2.36 and newer)
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src python:3.12-bookworm bash -c \
+            "pip install -q -r requirements-dev.txt && pyinstaller --noconfirm --clean --distpath dist --workpath build packaging/phagos.spec && chown -R $(id -u):$(id -g) dist build"
+      - name: Package (.deb)
+        run: packaging/linux/build_deb.sh "$VER"
+      - name: Package (AppImage)
+        run: |
+          curl -fsSL -o build/appimagetool https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+          echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  build/appimagetool" | sha256sum -c
+          chmod +x build/appimagetool
+          APPIMAGE_EXTRACT_AND_RUN=1 packaging/linux/build_appimage.sh "$VER" build/appimagetool
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Install the .deb
+        run: |
+          sudo apt-get install -y "./dist/phagos-antivirus_${VER}_amd64.deb"
+          systemctl is-active phagos
+      - name: Smoke test (the installed service quarantines the test file)
+        run: python packaging/smoke_test.py --cli /usr/bin/phagos --drop "$HOME/Downloads" --expect-engine fanotify
+      - name: Service log
+        if: always()
+        run: sudo journalctl -u phagos --no-pager | tail -40
+      - name: Remove the .deb
+        run: |
+          sudo apt-get remove -y phagos-antivirus
+          if systemctl is-active phagos; then echo "still running"; exit 1; fi
+      - name: The AppImage runs
+        run: APPIMAGE_EXTRACT_AND_RUN=1 "./dist/Phagos-$VER-x86_64.AppImage" --version
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux
+          path: |
+            dist/phagos-antivirus_*_amd64.deb
+            dist/Phagos-*-x86_64.AppImage
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [version, windows, macos, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VER: ${{ needs.version.outputs.version }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: |
+          cd dist
+          sha256sum * | tee SHA256SUMS
+          find . -type f -size +2000M -print -exec false {} +
+          ls -l
+      - name: Draft release
+        run: |
+          gh release create "$GITHUB_REF_NAME" --draft --title "Phagos $VER" \
+            --notes-file packaging/release-notes.md dist/*

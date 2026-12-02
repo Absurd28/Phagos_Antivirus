@@ -1,0 +1,4 @@
+# Phagos blocklist: SHA-256 of whole files known to be malicious, one per line, then a name.
+# Local additions go in the state folder's rules.d (see README).
+275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f EICAR-Test-File
+c2a1a7c6246b32c08451a5aa60755a6ee427b4fd66b75b2cd59cf5d7e6a6a3e3 Phagos-Test-File

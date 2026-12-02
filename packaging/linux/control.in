@@ -1,0 +1,15 @@
+Package: phagos-antivirus
+Version: @VERSION@
+Architecture: amd64
+Maintainer: Aryan Mitra <146466851+Absurd28@users.noreply.github.com>
+Installed-Size: @SIZE@
+Depends: libc6 (>= 2.36), systemd
+Conflicts: phagos
+Section: admin
+Priority: optional
+Homepage: https://github.com/Absurd28/Phagos_Antivirus
+Description: antivirus designed like an immune system
+ Phagos finds threats with in-house signature rules and three artificial immune
+ system engines (negative selection, clonal selection and the dendritic cell
+ algorithm), blocks malicious programs before they start (fanotify), and pauses
+ a program that starts encrypting your files until you decide.

@@ -1,0 +1,48 @@
+# Every push to main and every pull request: lint, and the tests on Linux, Windows and macOS.
+# Linux also runs the fanotify test as root (real-time blocking before a program starts).
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install ruff==0.17.6
+      - run: ruff check .
+      - run: python -m compileall -q phagos packaging tests
+
+  test:
+    name: Tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install the pinned dependencies
+        run: pip install -r requirements.txt pytest==9.2.0
+      - name: Tests
+        run: python -m pytest -q -rs
+      - name: Tests as root (fanotify)
+        if: runner.os == 'Linux'
+        run: sudo -E env "PATH=$PATH" "$(which python)" -m pytest -q -rs tests/test_linux_root.py

@@ -1,0 +1,7 @@
+#!/bin/sh
+# Phagos AppImage: with no arguments (double-clicked) it opens the Phagos Security window.
+HERE=$(dirname "$(readlink -f "$0")")
+if [ $# -eq 0 ]; then
+  exec "$HERE/usr/lib/phagos/phagos" ui
+fi
+exec "$HERE/usr/lib/phagos/phagos" "$@"

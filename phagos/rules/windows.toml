@@ -1,0 +1,79 @@
+# Phagos signature rules for Windows threats (in-house). Patterns describe what an attack does, not
+# a sample's name: deleting backups before encrypting, downloading and running code, hiding from
+# Defender, starting a temporary program at every login. Rules that legitimate admin scripts can
+# also match are "suspicious" (the user decides), not "malicious".
+
+[[rule]]
+name = "Win.Ransom.RecoveryWipe"
+severity = "malicious"
+description = "deletes Windows' backups and recovery options so encrypted files cannot be restored (ransomware's first step)"
+regex = ['vssadmin(?:\.exe)?[\x22\s]+delete\s+shadows',
+         'wmic(?:\.exe)?[\x22\s]+shadowcopy\s+delete',
+         'wbadmin(?:\.exe)?[\x22\s]+delete\s+(?:catalog|systemstatebackup|backup)',
+         'bcdedit(?:\.exe)?[\x22\s]+/set\s+(?:\{\w+\}\s+)?recoveryenabled\s+no',
+         'bcdedit(?:\.exe)?[\x22\s]+/set\s+(?:\{\w+\}\s+)?bootstatuspolicy\s+ignoreallfailures',
+         'Win32_Shadowcopy[^\n]{0,80}\.Delete\(']
+condition = 2
+
+[[rule]]
+name = "Win.ShadowCopy.Delete"
+severity = "suspicious"
+description = "deletes Windows' shadow copies (earlier versions of your files), which ransomware does before encrypting"
+regex = ['vssadmin(?:\.exe)?[\x22\s]+delete\s+shadows', 'wmic(?:\.exe)?[\x22\s]+shadowcopy\s+delete']
+
+[[rule]]
+name = "Win.PowerShell.DownloadExec"
+severity = "suspicious"
+description = "PowerShell that downloads code and runs it straight away"
+regex = ['(?:IEX|Invoke-Expression)\s*\(?\s*\(?\s*New-Object\s+(?:System\.)?Net\.WebClient\s*\)?\s*\.DownloadString\(',
+         '(?:\b(?:iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\b|\.DownloadString\()[^\n|]{0,200}\|\s*(?:IEX|Invoke-Expression)\b']
+
+[[rule]]
+name = "Win.PowerShell.HiddenEncoded"
+severity = "suspicious"
+description = "starts PowerShell hidden with an encoded command, a common way to hide what a script does"
+regex = ['powershell(?:\.exe)?\b[^\n]{0,160}\s-w(?:indowstyle)?\s+h(?:idden)?\b',
+         'powershell(?:\.exe)?\b[^\n]{0,200}\s-e(?:nc|ncodedcommand)?\s+[A-Za-z0-9+/=]{60,}']
+condition = "all"
+
+[[rule]]
+name = "Win.Defender.Tamper"
+severity = "suspicious"
+description = "turns off Windows Defender's protection or hides whole drives from it"
+regex = ['Set-MpPreference\s+-Disable(?:RealtimeMonitoring|BehaviorMonitoring|IOAVProtection|ScriptScanning)\s+(?:\$true|1)\b',
+         'Add-MpPreference\s+-ExclusionPath\s+[\x22\x27]?(?:[A-Za-z]:\\{1,2}[\x22\x27]?(?:\s|$)|\$env:)',
+         'Windows Defender[^\n]{0,80}DisableAntiSpyware[^\n]{0,40}(?:/d\s+1|-Value\s+1)']
+
+[[rule]]
+name = "Win.Script.Dropper"
+severity = "suspicious"
+description = "a script that downloads a file, saves it and runs it"
+regex = ['(?:MSXML2\.(?:Server)?XMLHTTP|WinHttp\.WinHttpRequest|Microsoft\.XMLHTTP)', 'ADODB\.Stream', '\.SaveToFile\b',
+         '(?:WScript\.Shell|Shell\.Application)', '\.(?:Run|ShellExecute|Exec)\s*[\(\x22 ]']
+condition = "all"
+magic = "text"
+
+[[rule]]
+name = "Win.LOLBin.Download"
+severity = "suspicious"
+description = "uses a built-in Windows tool to download or run code from the internet (a common way past filters)"
+regex = ['certutil(?:\.exe)?\s+[-/]urlcache\s+(?:[-/]split\s+)?[-/]f\s+https?://',
+         'bitsadmin(?:\.exe)?\s+/transfer\b[^\n]{0,200}https?://\S+\.(?:exe|dll|ps1|bat|vbs|scr)\b',
+         'mshta(?:\.exe)?\s+[\x22\x27]?(?:https?://|vbscript:|javascript:)',
+         'regsvr32(?:\.exe)?\s+/s\s+/n\s+/u\s+/i:https?://',
+         'rundll32(?:\.exe)?\s+javascript:']
+
+[[rule]]
+name = "Win.Persistence.RunFromTemp"
+severity = "suspicious"
+description = "makes a program in a temporary or public folder start at every login"
+regex = ['(?:reg(?:\.exe)?\s+add|New-ItemProperty|Set-ItemProperty)[^\n]{0,160}CurrentVersion\\{1,2}Run(?:Once)?\b[^\n]{0,200}(?:%TEMP%|\$env:TEMP|AppData\\{1,2}Local\\{1,2}Temp|%PUBLIC%|Users\\{1,2}Public)',
+         'schtasks(?:\.exe)?\s+/create\b[^\n]{0,300}/tr\s+[\x22\x27]?[^\n]{0,80}(?:%TEMP%|\$env:TEMP|AppData\\{1,2}Local\\{1,2}Temp|%PUBLIC%|Users\\{1,2}Public)']
+
+[[rule]]
+name = "PE.Packed.UPX"
+severity = "suspicious"
+description = "a Windows program compressed with UPX, which malware often uses to hide its code"
+text = ['UPX0', 'UPX1']
+condition = "all"
+magic = "pe"

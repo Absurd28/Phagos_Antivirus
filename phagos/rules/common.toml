@@ -1,0 +1,14 @@
+# Phagos rules for every system. The two test files are written as hex bytes so that this file
+# never contains the strings it looks for. Format: phagos/core/engines/rules.py.
+
+[[rule]]
+name = "EICAR-Test-File"
+severity = "malicious"
+description = "the EICAR antivirus test file (harmless, used to check that protection works)"
+hex = ['58 35 4f 21 50 25 40 41 50 5b 34 5c 50 5a 58 35 34 28 50 5e 29 37 43 43 29 37 7d 24 45 49 43 41 52 2d 53 54 41 4e 44 41 52 44 2d 41 4e 54 49 56 49 52 55 53 2d 54 45 53 54 2d 46 49 4c 45 21 24 48 2b 48 2a']
+
+[[rule]]
+name = "Phagos-Test-File"
+severity = "malicious"
+description = "the Phagos test file (harmless, used to check that protection works)"
+hex = ['50 48 41 47 4f 53 2d 48 41 52 4d 4c 45 53 53 2d 54 45 53 54 2d 46 49 4c 45 3a 63 39 61 33 66 31 65 37 2d 32 62 36 64 2d 34 65 35 38 2d 39 66 30 61 2d 37 64 31 63 33 62 35 65 38 61 32 34']

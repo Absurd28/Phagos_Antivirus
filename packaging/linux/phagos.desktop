@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Phagos Security
+Comment=Antivirus designed like an immune system
+Exec=/opt/phagos/phagos ui
+Icon=phagos
+Categories=System;Security;
