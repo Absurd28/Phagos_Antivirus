@@ -219,11 +219,13 @@ def test_allowed_behaviour_resumes_and_is_left_alone(ph):
 
 
 def test_a_trusted_program_doing_the_same_is_not_paused(tmp_path):
-    exes = {sys.executable, getattr(sys, "_base_executable", sys.executable)}
-    ph = Phagos(make_platform(tmp_path, trusted=exes), seed=1, train=False)
+    ph = Phagos(make_platform(tmp_path), seed=1, train=False)
     p = child(SLEEP)
     try:
-        pid = started(ph, p).pid
+        proc = started(ph, p)
+        pid = proc.pid
+        # trust the program the child really runs (macOS's framework Python re-runs itself as Python.app)
+        ph.p.trusted_paths = {os.path.normcase(os.path.realpath(proc.exe))}
         assert ransomware_like(ph, pid, ticks=12) == []
         assert not stopped(pid)
     finally:
