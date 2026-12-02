@@ -1,44 +1,142 @@
 # Builds Phagos for Windows, macOS (Apple Silicon and Intel) and Linux (.deb and AppImage).
-# Each package is installed on its own runner, the harmless Phagos test file must be quarantined by
-# the installed service, and the package is removed again. On a v* tag, the files and SHA256SUMS go
-# to a DRAFT GitHub release, which a person publishes. "Run workflow" builds and checks without releasing.
+# Each build job first runs the tests on its own runner, then installs its package there, checks that
+# the installed service quarantines the harmless Phagos test file, and removes the package again.
+#
+# - A v* tag: every package goes to a DRAFT GitHub release with SHA256SUMS; a person publishes it.
+# - "Run workflow" with no tag: builds and checks only; nothing is released.
+# - "Run workflow" with a tag (for example v0.1.0): builds the chosen systems from that tag's commit
+#   and adds their files to that existing release, then rewrites SHA256SUMS for all of its files.
+#   A file the release already has is refused unless "replace" is ticked (its SHA-256 would change);
+#   the same file again (a re-run) is skipped. Every file is downloaded again and checked at the end.
+#
+# A system that does not build (or never gets a runner) does not hold back the others: the files that
+# did build are released, and then the run fails and names the missing systems. "Re-run failed jobs"
+# builds them again and adds them.
 name: Release
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Add the files to this existing release (for example v0.1.0). Empty: build and check only."
+        type: string
+        default: ""
+      windows:
+        description: Windows
+        type: boolean
+        default: true
+      macos:
+        description: macOS (arm64 and x86_64)
+        type: boolean
+        default: true
+      linux:
+        description: Linux (.deb and AppImage)
+        type: boolean
+        default: true
+      replace:
+        description: Replace files the release already has
+        type: boolean
+        default: false
 permissions:
   contents: read
+concurrency:
+  group: release-${{ inputs.tag != '' && format('refs/tags/{0}', inputs.tag) || github.ref }}
+  cancel-in-progress: false
 jobs:
-  test:
-    uses: ./.github/workflows/ci.yml
-
   version:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       version: ${{ steps.v.outputs.version }}
+      sha: ${{ steps.v.outputs.sha }}
+      tag: ${{ steps.v.outputs.tag }}
+      systems: ${{ steps.v.outputs.systems }}
+    env:
+      TAG: ${{ inputs.tag }}
+      REPLACE: ${{ inputs.replace && 'true' || 'false' }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
     steps:
+      - name: Check the tag's name
+        if: inputs.tag != ''
+        run: |
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::'$TAG' is not a release tag like v0.1.0"; exit 1
+          fi
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag != '' && format('refs/tags/{0}', inputs.tag) || github.ref }}
       - id: v
+        env:
+          WINDOWS: ${{ github.event_name != 'workflow_dispatch' || inputs.windows }}
+          MACOS: ${{ github.event_name != 'workflow_dispatch' || inputs.macos }}
+          LINUX: ${{ github.event_name != 'workflow_dispatch' || inputs.linux }}
         run: |
           v=$(python3 -c 'import re; print(re.search(r"__version__ = \"(.+)\"", open("phagos/__init__.py").read())[1])')
-          echo "version=$v" >> "$GITHUB_OUTPUT"
-          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "v$v" ]; then
-            echo "::error::tag ${GITHUB_REF_NAME} does not match phagos.__version__ $v"; exit 1
+          if [ "$GITHUB_REF_TYPE" = tag ]; then tag="$GITHUB_REF_NAME"; else tag="$TAG"; fi
+          if [ -n "$tag" ] && [ "$tag" != "v$v" ]; then
+            echo "::error::tag $tag does not match phagos.__version__ $v"; exit 1
           fi
+          systems=""
+          [ "$WINDOWS" = true ] && systems="$systems windows"
+          [ "$MACOS" = true ] && systems="$systems macos"
+          [ "$LINUX" = true ] && systems="$systems linux"
+          if [ -z "$systems" ]; then echo "::error::no system chosen"; exit 1; fi
+          {
+            echo "version=$v"
+            echo "sha=$(git rev-parse HEAD)"
+            echo "tag=$tag"
+            echo "systems=${systems# }"
+          } >> "$GITHUB_OUTPUT"
+          echo "Phagos $v from $(git rev-parse --short HEAD); systems:$systems; release: ${tag:-none}"
+      - name: The release exists and has none of these files yet
+        if: inputs.tag != ''
+        env:
+          VER: ${{ steps.v.outputs.version }}
+          SYSTEMS: ${{ steps.v.outputs.systems }}
+        run: |
+          gh release view "$TAG" --json assets --jq '.assets[].name' > existing.txt
+          echo "The release has:"; cat existing.txt
+          [ "$REPLACE" = true ] && exit 0
+          clash=""
+          for s in $SYSTEMS; do
+            case $s in
+              windows) names="Phagos-$VER-windows-x64-setup.exe" ;;
+              macos) names="Phagos-$VER-macos-arm64.pkg Phagos-$VER-macos-x86_64.pkg" ;;
+              linux) names="phagos-antivirus_${VER}_amd64.deb Phagos-$VER-x86_64.AppImage" ;;
+            esac
+            for n in $names; do grep -qxF "$n" existing.txt && clash="$clash $n"; done
+          done
+          if [ -n "$clash" ]; then
+            echo "::error::the release already has$clash (tick 'replace' to replace them)"; exit 1
+          fi
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Lint
+        run: |
+          pip install ruff==0.17.6
+          ruff check .
+          python -m compileall -q phagos packaging tests
 
   windows:
-    needs: [test, version]
+    needs: version
+    if: contains(needs.version.outputs.systems, 'windows')
     runs-on: windows-latest
     timeout-minutes: 40
     env:
       VER: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.version.outputs.sha }}
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: pip install -r requirements-dev.txt
+      - name: Tests
+        run: python -m pytest -q -rs
       - name: Build (PyInstaller)
         run: pyinstaller --noconfirm --clean --distpath dist --workpath build packaging/phagos.spec
       - name: Installer (Inno Setup)
@@ -71,7 +169,8 @@ jobs:
           if-no-files-found: error
 
   macos:
-    needs: [test, version]
+    needs: version
+    if: contains(needs.version.outputs.systems, 'macos')
     strategy:
       fail-fast: false
       matrix:
@@ -86,10 +185,14 @@ jobs:
       VER: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.version.outputs.sha }}
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: pip install -r requirements-dev.txt
+      - name: Tests
+        run: python -m pytest -q -rs
       - name: Build (PyInstaller)
         run: |
           pyinstaller --noconfirm --clean --distpath dist --workpath build packaging/phagos.spec
@@ -121,13 +224,24 @@ jobs:
           if-no-files-found: error
 
   linux:
-    needs: [test, version]
+    needs: version
+    if: contains(needs.version.outputs.systems, 'linux')
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
       VER: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt pytest==9.2.0
+      - name: Tests
+        run: python -m pytest -q -rs
+      - name: Tests as root (fanotify)
+        run: sudo -E env "PATH=$PATH" "$(which python)" -m pytest -q -rs tests/test_linux_root.py
       - name: Build (PyInstaller, in Debian 12 so it runs on glibc 2.36 and newer)
         run: |
           docker run --rm -v "$PWD:/src" -w /src python:3.12-bookworm bash -c \
@@ -140,10 +254,6 @@ jobs:
           echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  build/appimagetool" | sha256sum -c
           chmod +x build/appimagetool
           APPIMAGE_EXTRACT_AND_RUN=1 packaging/linux/build_appimage.sh "$VER" build/appimagetool
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-      - run: pip install -r requirements.txt
       - name: Install the .deb
         run: |
           sudo apt-get install -y "./dist/phagos-antivirus_${VER}_amd64.deb"
@@ -168,27 +278,99 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
     needs: [version, windows, macos, linux]
+    # runs when some systems failed too (their files are left out and the run fails at the end);
+    # not when the run was cancelled
+    if: ${{ !cancelled() && needs.version.result == 'success' && needs.version.outputs.tag != '' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: write
     env:
       VER: ${{ needs.version.outputs.version }}
+      TAG: ${{ needs.version.outputs.tag }}
+      SYSTEMS: ${{ needs.version.outputs.systems }}
+      REPLACE: ${{ inputs.replace && 'true' || 'false' }}
+      RESULT_windows: ${{ needs.windows.result }}
+      RESULT_macos: ${{ needs.macos.result }}
+      RESULT_linux: ${{ needs.linux.result }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
     steps:
+      - name: Which systems built
+        id: built
+        run: |
+          built=""; missing=""
+          for s in $SYSTEMS; do
+            r="RESULT_$s"
+            if [ "${!r}" = success ]; then built="$built $s"; else missing="$missing $s(${!r})"; fi
+          done
+          echo "built:${built:- none}; missing:${missing:- none}" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "missing=${missing# }" >> "$GITHUB_OUTPUT"
+          if [ -z "$built" ]; then echo "::error::nothing built, nothing to release"; exit 1; fi
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.version.outputs.sha }}
       - uses: actions/download-artifact@v8
         with:
-          path: dist
+          path: new
           merge-multiple: true
-      - name: Checksums
+      - name: All the release's files and SHA256SUMS
+        id: files
         run: |
-          cd dist
-          sha256sum * | tee SHA256SUMS
+          mkdir all
+          if gh release view "$TAG" --json assets --jq '.assets[].name' > existing.txt 2> err.txt; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            # the files already released must still match the release's own SHA256SUMS
+            gh release download "$TAG" --dir old
+            if [ -f old/SHA256SUMS ]; then (cd old && sha256sum -c SHA256SUMS); rm old/SHA256SUMS; fi
+            for f in new/*; do
+              n=$(basename "$f")
+              [ -e "old/$n" ] || continue
+              if cmp -s "$f" "old/$n"; then
+                echo "$n is on the release already (same bytes)"; rm "$f"     # a re-run of failed jobs
+              elif [ "$REPLACE" != true ]; then
+                echo "::error::the release already has a different $n (tick 'replace' to replace it)"; exit 1
+              fi
+            done
+            cp old/* all/ 2>/dev/null || true
+          elif grep -qi "release not found" err.txt; then
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          else
+            cat err.txt; exit 1
+          fi
+          cp new/* all/ 2>/dev/null || true
+          cd all
           find . -type f -size +2000M -print -exec false {} +
+          sha256sum -- * > ../SHA256SUMS
+          mv ../SHA256SUMS .
           ls -l
+          { echo '```'; cat SHA256SUMS; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Draft release
+        if: steps.files.outputs.exists == 'false'
         run: |
-          gh release create "$GITHUB_REF_NAME" --draft --title "Phagos $VER" \
-            --notes-file packaging/release-notes.md dist/*
+          gh release create "$TAG" --draft --title "Phagos $VER" \
+            --notes-file packaging/release-notes.md all/*
+      - name: Add the files to the existing release
+        if: steps.files.outputs.exists == 'true'
+        run: |
+          shopt -s nullglob
+          gh release upload "$TAG" --clobber new/* all/SHA256SUMS
+      - name: Read back (every file on the release matches SHA256SUMS, and SHA256SUMS lists every file)
+        run: |
+          gh release download "$TAG" --dir check
+          cd check
+          sha256sum -c SHA256SUMS
+          listed=$(awk '{print $2}' SHA256SUMS | sed 's/^\*//' | sort)
+          present=$(ls | grep -vx SHA256SUMS | sort)
+          if [ "$listed" != "$present" ]; then
+            echo "::error::SHA256SUMS lists: $listed / the release has: $present"; exit 1
+          fi
+          echo "Read back: $(echo "$present" | wc -l) files match SHA256SUMS" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Missing systems fail the run
+        if: steps.built.outputs.missing != ''
+        env:
+          MISSING: ${{ steps.built.outputs.missing }}
+        run: |
+          echo "::error::not built, so not released: $MISSING. Fix it or wait for a runner, then 'Re-run failed jobs'."
+          exit 1

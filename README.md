@@ -96,9 +96,10 @@ sudo .venv/bin/python -m pytest tests/test_linux_root.py    # Linux: the real fa
 ```
 
 The installers are made by [`.github/workflows/release.yml`](.github/workflows/release.yml): on a
-`v*` tag it builds every package, installs each on a runner of its system, checks that the
-installed service quarantines the test file, removes it again, and attaches the files and
-`SHA256SUMS` to a draft release.
+`v*` tag it builds every package, runs the tests and installs each on a runner of its system, checks
+that the installed service quarantines the test file, removes it again, and attaches the files and
+`SHA256SUMS` to a draft release. Run by hand with a tag and some systems ticked, it builds those from
+the tag's commit and adds their files to that existing release, rewriting `SHA256SUMS` for all files.
 
 ```text
 phagos/core/       engines, scanner, quarantine, history; no operating-system calls
