@@ -44,7 +44,10 @@ def main() -> int:
     ap.add_argument("--expect-engine", help="fanotify or watcher")
     a = ap.parse_args()
     c = Client(timeout=20)
-    status = wait(lambda: c.call("status"), 90, "the Phagos service did not answer")
+    def running():
+        s = c.call("status")
+        return s if s["realtime_engine"]["kind"] != "off" else None
+    status = wait(running, 90, "the Phagos service did not answer with real-time protection running")
     print("status:", json.dumps({k: status[k] for k in ("version", "system", "realtime", "realtime_engine", "engines")},
                                 indent=1))
     assert status["realtime"], "real-time protection is off"

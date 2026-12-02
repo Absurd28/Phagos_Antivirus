@@ -799,10 +799,12 @@ class Phagos:
     def start(self) -> None:
         from .ipc import Server
         self.place_decoys()
+        rt = self.p.realtime(self)
+        rt.start()
+        self.rt = rt
+        # the API opens only once protection runs, so no caller ever sees a half-started service
         self.server = Server(self.p.ipc_address(), self.respond, self.subscribe, self.unsubscribe, self.log)
         self.server.start()
-        self.rt = self.p.realtime(self)
-        self.rt.start()
         self.log(f"Phagos {__version__} on {self.p.name}: {len(self.rules.rules)} rules, self model "
                  f"{'ready' if self.nsa else 'learning'}, {len(self.decoys)} decoys")
 
