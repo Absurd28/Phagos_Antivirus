@@ -1,0 +1,43 @@
+name: False positive
+description: Phagos flagged, paused or quarantined a harmless file or program.
+labels: ["bug"]
+title: "False positive: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks! False alarms are bugs too. To restore the file now, use Phagos Security → Quarantine (it asks for an administrator), or `phagos quarantine list` and `phagos quarantine restore ID`.
+        **Only report files you are sure are harmless, and never attach the file if it might be malware.**
+  - type: textarea
+    id: what
+    attributes:
+      label: What was flagged?
+      description: The program or file, where it came from (official download page, package manager...), and why you believe it is harmless.
+    validations:
+      required: true
+  - type: input
+    id: sha256
+    attributes:
+      label: SHA-256 of the file
+      description: "`sha256sum FILE` (Linux), `shasum -a 256 FILE` (macOS), `Get-FileHash FILE` (Windows)."
+    validations:
+      required: true
+  - type: textarea
+    id: detection
+    attributes:
+      label: What Phagos said
+      description: The threat name and what it did (quarantined, paused, blocked), from the notification or `phagos history`.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Phagos version and operating system
+      placeholder: Phagos 0.1.0 on Windows 11 24H2
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?

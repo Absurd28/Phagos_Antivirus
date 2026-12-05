@@ -111,6 +111,11 @@ phagos/rules/      the signature rules and blocklist
 packaging/         PyInstaller, Inno Setup, pkgbuild, .deb and AppImage scripts, the smoke test
 ```
 
+## Contributing
+
+Bug reports, false positives, signature rules, tests on more computers and pull requests are welcome:
+see [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Licence
 
 MIT, see [LICENSE](LICENSE). Third-party components and their licences: [LICENSES.md](LICENSES.md).

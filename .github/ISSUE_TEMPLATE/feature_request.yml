@@ -1,0 +1,44 @@
+name: Feature request
+description: An idea for Phagos.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the idea! Please check the [existing issues](https://github.com/Absurd28/Phagos_Antivirus/issues) first.
+        Phagos writes no kernel drivers and has no Apple Endpoint Security entitlement; the README explains what that means for Windows and macOS.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would it solve?
+      description: What are you trying to do, and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered
+      description: Other ways to get there, or how you work around it now.
+  - type: dropdown
+    id: systems
+    attributes:
+      label: Which systems?
+      multiple: true
+      options:
+        - Windows
+        - macOS
+        - Linux
+    validations:
+      required: true
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Would you like to work on it?
+      options:
+        - label: I would like to send a pull request for this
