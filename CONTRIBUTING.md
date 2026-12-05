@@ -5,7 +5,7 @@ an immune system, and every bug report, test on another PC and pull request make
 
 Ways to help:
 
-- **Try it on your computer** ([download](https://airux-os.pages.dev/software/phagos/)) and tell us
+- **Try it on your computer** ([download](https://bytedock.pages.dev/software/phagos/)) and tell us
   what worked and what didn't: installing, the test file, scans, false alarms, things it slowed down.
 - **Report a false positive or a missed threat**, a bug, or an idea with the
   [issue forms](https://github.com/Absurd28/Phagos_Antivirus/issues/new/choose).
