@@ -102,12 +102,18 @@ that the installed service quarantines the test file, removes it again, and atta
 the tag's commit and adds their files to that existing release, rewriting `SHA256SUMS` for all files.
 
 ```text
+phagos/cli.py      the phagos command and entry point for all Phagos programs
 phagos/core/       engines, scanner, quarantine, history; no operating-system calls
 phagos/platform/   linux.py (fanotify, dpkg/rpm), windows.py (Authenticode, profiles), macos.py (codesign, rusage), watch.py
 phagos/service.py  the service: real-time protection, behaviour, decoys, scans, the API
 phagos/ipc.py      Unix socket / named pipe that names its caller
 phagos/agent.py    per user: notifications and the Phagos Security window (local web page)
+phagos/ui/         index.html, the page displayed in the Phagos Security window
+phagos/winservice.py  hosts the service for the Windows Service Control Manager
+phagos/linux_install.py  installs or removes the service from the Linux AppImage
+phagos/testfile.py  the harmless test file recognised by Phagos
 phagos/rules/      the signature rules and blocklist
+tests/             automated tests for the engines, service and platform integration
 packaging/         PyInstaller, Inno Setup, pkgbuild, .deb and AppImage scripts, the smoke test
 ```
 
