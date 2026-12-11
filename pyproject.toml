@@ -13,7 +13,7 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://airux-os.pages.dev/software/phagos/"
+Homepage = "https://bytedock.pages.dev/software/phagos/"
 Source = "https://github.com/Absurd28/Phagos_Antivirus"
 
 [project.scripts]

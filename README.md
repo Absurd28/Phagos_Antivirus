@@ -6,7 +6,7 @@ Phagos (from *phagocyte*, the white blood cell that finds and eats invaders) beg
 antivirus of [AIRUX](https://github.com/Absurd28/AIRUX_OS) and now runs on any PC. It is free and
 open source (MIT).
 
-Download: **[airux-os.pages.dev/software/phagos](https://airux-os.pages.dev/software/phagos/)** or the
+Download: **[bytedock.pages.dev/software/phagos](https://bytedock.pages.dev/software/phagos/)** or the
 [GitHub releases](https://github.com/Absurd28/Phagos_Antivirus/releases).
 
 ## How it finds threats
